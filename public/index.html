@@ -353,7 +353,6 @@
       width: 100%;
       height: 260px;
       object-fit: contain;
-      filter: grayscale(100%) contrast(1.3) brightness(1.1);
       display: block;
     }
 
@@ -1060,9 +1059,12 @@
             <div class="guidance-item reject">
               <div class="guidance-dot red"></div>Non-lung X-rays
             </div>
+            <div class="guidance-item reject">
+              <div class="guidance-dot red"></div>Colored photographs
+            </div>
           </div>
-          <div style="font-size:10px;color:var(--text-muted);margin-top:6px;">MobileNetV2 neural guardrail validates all
-            uploads automatically</div>
+          <div style="font-size:10px;color:var(--text-muted);margin-top:6px;">3-layer guardrail: pixel validation +
+            MobileNetV2 neural network + threshold check</div>
         </div>
       </div>
     </div>
@@ -1180,6 +1182,47 @@
       if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
     });
 
+    /* ── Client-Side Pixel Guardrail (Layer 1) ────────────── */
+    function validateXrayPixels(imageElement) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = 100; canvas.height = 100;
+      ctx.drawImage(imageElement, 0, 0, 100, 100);
+      const data = ctx.getImageData(0, 0, 100, 100).data;
+
+      let totalSaturation = 0, pixels = 0;
+      let brightPixels = 0, darkPixels = 0;
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        const s = max !== 0 ? (max - min) / max : 0;
+        totalSaturation += s;
+        const brightness = (r + g + b) / 3;
+        if (brightness > 240) brightPixels++;
+        else if (brightness < 15) darkPixels++;
+        pixels++;
+      }
+
+      const avgSaturation = totalSaturation / pixels;
+      const brightRatio = brightPixels / pixels;
+      const darkRatio = darkPixels / pixels;
+
+      // Reject colored images (high saturation = color photo/screenshot)
+      if (avgSaturation > 0.12) {
+        return { valid: false, reason: 'This image contains color and is not a radiographic image. Chest X-rays are grayscale medical images. Please upload a valid PA or AP chest X-ray.' };
+      }
+      // Reject solid white images
+      if (brightRatio > 0.85) {
+        return { valid: false, reason: 'This image appears to be a blank or nearly white image. Please upload an actual chest X-ray radiograph.' };
+      }
+      // Reject solid black images
+      if (darkRatio > 0.85) {
+        return { valid: false, reason: 'This image appears to be a blank or nearly black image. Please upload an actual chest X-ray radiograph.' };
+      }
+      return { valid: true };
+    }
+
     /* ── File Handling ───────────────────────────────────────── */
     function handleFile(file) {
       if (!file || !file.type.startsWith('image/')) {
@@ -1189,13 +1232,23 @@
 
       const reader = new FileReader();
       reader.onload = e => {
-        selectedFile = file;
-        document.getElementById('previewImg').src = e.target.result;
-        document.getElementById('previewImg').style.display = 'block';
-        document.getElementById('uploadPrompt').style.display = 'none';
-        dropZone.classList.add('has-preview');
-        btn.disabled = false;
-        panel.innerHTML = '<div class="result-waiting">Ready for analysis</div>';
+        const img = new Image();
+        img.onload = () => {
+          // Layer 1: Client-side pixel validation
+          const check = validateXrayPixels(img);
+          if (!check.valid) {
+            showError('IMAGE REJECTED', check.reason);
+            return;
+          }
+          selectedFile = file;
+          document.getElementById('previewImg').src = e.target.result;
+          document.getElementById('previewImg').style.display = 'block';
+          document.getElementById('uploadPrompt').style.display = 'none';
+          dropZone.classList.add('has-preview');
+          btn.disabled = false;
+          panel.innerHTML = '<div class="result-waiting">Ready for analysis</div>';
+        };
+        img.src = e.target.result;
       };
       reader.readAsDataURL(file);
     }
