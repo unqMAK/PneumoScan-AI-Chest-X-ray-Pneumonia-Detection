@@ -1183,44 +1183,61 @@
     });
 
     /* ── Client-Side Pixel Guardrail (Layer 1) ────────────── */
-    function validateXrayPixels(imageElement) {
+    /* Exact same logic as Swash_TB validateXrayImage */
+    function validateXrayImage(imageElement) {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
-      canvas.width = 100; canvas.height = 100;
+      canvas.width = 100;
+      canvas.height = 100;
       ctx.drawImage(imageElement, 0, 0, 100, 100);
       const data = ctx.getImageData(0, 0, 100, 100).data;
 
-      let totalSaturation = 0, pixels = 0;
-      let brightPixels = 0, darkPixels = 0;
+      let totalSaturation = 0;
+      let totalBrightness = 0;
+      let brightPixels = 0;
+      let darkPixels = 0;
+      let midPixels = 0;
+      let pixels = 0;
 
       for (let i = 0; i < data.length; i += 4) {
-        const r = data[i], g = data[i + 1], b = data[i + 2];
-        const max = Math.max(r, g, b), min = Math.min(r, g, b);
-        const s = max !== 0 ? (max - min) / max : 0;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const delta = max - min;
+        let s = 0;
+        if (max !== 0) s = delta / max;
         totalSaturation += s;
+
         const brightness = (r + g + b) / 3;
-        if (brightness > 240) brightPixels++;
-        else if (brightness < 15) darkPixels++;
+        totalBrightness += brightness;
+
+        if (brightness > 200) brightPixels++;
+        else if (brightness < 50) darkPixels++;
+        else midPixels++;
+
         pixels++;
       }
 
       const avgSaturation = totalSaturation / pixels;
+      const avgBrightness = totalBrightness / pixels;
       const brightRatio = brightPixels / pixels;
       const darkRatio = darkPixels / pixels;
+      const midRatio = midPixels / pixels;
 
-      // Reject colored images (high saturation = color photo/screenshot)
-      if (avgSaturation > 0.12) {
-        return { valid: false, reason: 'This image contains color and is not a radiographic image. Chest X-rays are grayscale medical images. Please upload a valid PA or AP chest X-ray.' };
-      }
-      // Reject solid white images
-      if (brightRatio > 0.85) {
-        return { valid: false, reason: 'This image appears to be a blank or nearly white image. Please upload an actual chest X-ray radiograph.' };
-      }
-      // Reject solid black images
-      if (darkRatio > 0.85) {
-        return { valid: false, reason: 'This image appears to be a blank or nearly black image. Please upload an actual chest X-ray radiograph.' };
-      }
-      return { valid: true };
+      const isLowSaturation = avgSaturation < 0.08;
+      const hasGoodBrightnessSpread = midRatio > 0.3 || (brightRatio > 0.1 && darkRatio < 0.7);
+      const notTooUniform = !(darkRatio > 0.8 || brightRatio > 0.8);
+
+      return {
+        valid: isLowSaturation && hasGoodBrightnessSpread && notTooUniform,
+        reason: !isLowSaturation ? 'Image contains color (not grayscale). Only grayscale chest X-ray radiographs are accepted.'
+          : !hasGoodBrightnessSpread ? 'Image appears too dark or uniform. Not a valid chest X-ray.'
+            : !notTooUniform ? 'Image lacks typical X-ray contrast distribution.'
+              : 'Valid'
+      };
     }
 
     /* ── File Handling ───────────────────────────────────────── */
@@ -1235,7 +1252,7 @@
         const img = new Image();
         img.onload = () => {
           // Layer 1: Client-side pixel validation
-          const check = validateXrayPixels(img);
+          const check = validateXrayImage(img);
           if (!check.valid) {
             showError('IMAGE REJECTED', check.reason);
             return;

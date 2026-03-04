@@ -78,15 +78,75 @@ def get_guardrail():
     return _guardrail
 
 
+def _pixel_validate(image_bytes: bytes) -> dict:
+    """
+    Server-side pixel validation (same logic as Swash_TB validateXrayImage).
+    Rejects colored images, too-dark/too-bright, and uniform images.
+    This is an un-bypassable backup even if browser serves cached JS.
+    """
+    img = Image.open(BytesIO(image_bytes)).convert("RGB")
+    img_small = img.resize((100, 100))
+    pixels = list(img_small.getdata())
+
+    total_sat = 0
+    bright = 0
+    dark = 0
+    mid = 0
+    n = len(pixels)
+
+    for r, g, b in pixels:
+        mx = max(r, g, b)
+        mn = min(r, g, b)
+        s = (mx - mn) / mx if mx != 0 else 0
+        total_sat += s
+
+        brightness = (r + g + b) / 3
+        if brightness > 200:
+            bright += 1
+        elif brightness < 50:
+            dark += 1
+        else:
+            mid += 1
+
+    avg_sat = total_sat / n
+    bright_r = bright / n
+    dark_r = dark / n
+    mid_r = mid / n
+
+    is_low_sat = avg_sat < 0.08
+    has_good_spread = mid_r > 0.3 or (bright_r > 0.1 and dark_r < 0.7)
+    not_uniform = not (dark_r > 0.8 or bright_r > 0.8)
+
+    if not is_low_sat:
+        return {"valid": False, "reason": "Image contains color (not grayscale). Only chest X-ray radiographs are accepted."}
+    if not has_good_spread:
+        return {"valid": False, "reason": "Image appears too dark or uniform. Not a valid chest X-ray."}
+    if not not_uniform:
+        return {"valid": False, "reason": "Image lacks typical X-ray contrast distribution."}
+    return {"valid": True}
+
+
 def validate_lung_image(image_bytes: bytes) -> dict:
     """
-    Validate whether an image is a chest lung X-ray using the neural guardrail.
-    Returns {'valid': bool, 'confidence': float, 'reason': str}
+    Validate whether an image is a chest lung X-ray.
+    Layer 1: Pixel validation (color, brightness, uniformity)
+    Layer 2: MobileNetV2 neural guardrail (lung vs non-lung)
     """
+    # Layer 1: Pixel validation (un-bypassable server-side check)
+    pixel_check = _pixel_validate(image_bytes)
+    if not pixel_check["valid"]:
+        return {
+            "valid": False,
+            "confidence": 1.0,
+            "prob_lung": 0.0,
+            "prob_not_lung": 1.0,
+            "reason": pixel_check["reason"],
+        }
+
+    # Layer 2: MobileNetV2 neural guardrail
     guardrail = get_guardrail()
 
     if guardrail is None:
-        # Guardrail not available — allow through with client-side validation only
         return {"valid": True, "confidence": 1.0, "reason": "Guardrail model not loaded"}
 
     img = Image.open(BytesIO(image_bytes)).convert("RGB")
