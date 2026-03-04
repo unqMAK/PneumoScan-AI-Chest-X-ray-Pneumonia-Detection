@@ -1046,19 +1046,13 @@
           Run Analysis
         </button>
         <div class="image-guidance">
-          <div class="guidance-title">Accepted Input</div>
+          <div class="guidance-title">Image Validation</div>
           <div class="guidance-grid">
             <div class="guidance-item accept">
               <div class="guidance-dot green"></div>Chest PA / AP X-ray
             </div>
             <div class="guidance-item accept">
-              <div class="guidance-dot green"></div>Grayscale radiograph
-            </div>
-            <div class="guidance-item reject">
-              <div class="guidance-dot red"></div>Colored photographs
-            </div>
-            <div class="guidance-item reject">
-              <div class="guidance-dot red"></div>CT / MRI scans
+              <div class="guidance-dot green"></div>Any image format
             </div>
             <div class="guidance-item reject">
               <div class="guidance-dot red"></div>Non-medical images
@@ -1067,8 +1061,11 @@
               <div class="guidance-dot red"></div>Non-lung X-rays
             </div>
           </div>
+          <div style="font-size:10px;color:var(--text-muted);margin-top:6px;">MobileNetV2 neural guardrail validates all
+            uploads automatically</div>
         </div>
       </div>
+    </div>
     </div>
 
     <!-- Right Panel: Results -->
@@ -1183,73 +1180,22 @@
       if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
     });
 
-    /* ── X-ray Guardrail Validation ──────────────────────────── */
-    function validateXrayImage(imageElement) {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      canvas.width = 100; canvas.height = 100;
-      ctx.drawImage(imageElement, 0, 0, 100, 100);
-      const data = ctx.getImageData(0, 0, 100, 100).data;
-
-      let totalSaturation = 0, totalBrightness = 0;
-      let brightPixels = 0, darkPixels = 0, midPixels = 0, pixels = 0;
-
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i], g = data[i + 1], b = data[i + 2];
-        const max = Math.max(r, g, b), min = Math.min(r, g, b);
-        const s = max !== 0 ? (max - min) / max : 0;
-        totalSaturation += s;
-        const brightness = (r + g + b) / 3;
-        totalBrightness += brightness;
-        if (brightness > 200) brightPixels++;
-        else if (brightness < 50) darkPixels++;
-        else midPixels++;
-        pixels++;
-      }
-
-      const avgSaturation = totalSaturation / pixels;
-      const brightRatio = brightPixels / pixels;
-      const darkRatio = darkPixels / pixels;
-      const midRatio = midPixels / pixels;
-
-      const isLowSaturation = avgSaturation < 0.08;
-      const hasGoodBrightness = midRatio > 0.3 || (brightRatio > 0.1 && darkRatio < 0.7);
-      const notTooUniform = !(darkRatio > 0.8 || brightRatio > 0.8);
-
-      return {
-        valid: isLowSaturation && hasGoodBrightness && notTooUniform,
-        reason: !isLowSaturation ? 'Image contains color — not a grayscale radiograph.'
-          : !hasGoodBrightness ? 'Image appears too dark or uniform — not a valid X-ray.'
-            : !notTooUniform ? 'Image lacks typical radiographic contrast distribution.'
-              : 'Valid'
-      };
-    }
-
     /* ── File Handling ───────────────────────────────────────── */
     function handleFile(file) {
       if (!file || !file.type.startsWith('image/')) {
-        showError('INVALID FILE TYPE', 'Please upload a chest X-ray image in PNG or JPEG format.');
+        showError('INVALID FILE TYPE', 'Please upload an image file (PNG, JPG, JPEG).');
         return;
       }
 
       const reader = new FileReader();
       reader.onload = e => {
-        const img = new Image();
-        img.onload = () => {
-          const v = validateXrayImage(img);
-          if (!v.valid) {
-            showError('NON-RADIOGRAPHIC IMAGE DETECTED', v.reason + '\n\nThis system only accepts valid posterior-anterior (PA) or anterior-posterior (AP) chest radiographs.');
-            return;
-          }
-          selectedFile = file;
-          document.getElementById('previewImg').src = e.target.result;
-          document.getElementById('previewImg').style.display = 'block';
-          document.getElementById('uploadPrompt').style.display = 'none';
-          dropZone.classList.add('has-preview');
-          btn.disabled = false;
-          panel.innerHTML = '<div class="result-waiting">Ready for analysis</div>';
-        };
-        img.src = e.target.result;
+        selectedFile = file;
+        document.getElementById('previewImg').src = e.target.result;
+        document.getElementById('previewImg').style.display = 'block';
+        document.getElementById('uploadPrompt').style.display = 'none';
+        dropZone.classList.add('has-preview');
+        btn.disabled = false;
+        panel.innerHTML = '<div class="result-waiting">Ready for analysis</div>';
       };
       reader.readAsDataURL(file);
     }
@@ -1271,25 +1217,75 @@
       document.getElementById('fileInput').value = '';
     }
 
-    /* ── Analysis ────────────────────────────────────────────── */
+    /* ── Delay Helper ───────────────────────────────────────── */
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+
+    /* ── Analysis with Staged Loading ────────────────────────── */
     async function analyze() {
       if (!selectedFile) return;
       btn.disabled = true;
       btn.textContent = 'Analyzing...';
       document.getElementById('scanLine').style.display = 'block';
 
+      // Phase 1: Guardrail scan (MobileNetV2)
       panel.innerHTML = `
       <div class="radar-loader">
         <div class="radar-ring"></div>
-        <div class="radar-text">Processing Radiograph</div>
-        <div class="radar-sub">Running DenseNet-121 inference</div>
+        <div class="radar-text" id="phaseText">Scanning Image</div>
+        <div class="radar-sub" id="phaseSub">MobileNetV2 guardrail validating lung region...</div>
+        <div style="margin-top:14px;">
+          <div style="width:100%;height:3px;background:var(--bg);border-radius:2px;overflow:hidden;border:1px solid var(--border);">
+            <div id="progressBar" style="width:0%;height:100%;background:linear-gradient(90deg,var(--blue),#60a5fa);border-radius:2px;transition:width 0.5s linear;"></div>
+          </div>
+          <div id="progressLabel" style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted);margin-top:6px;text-align:center;">Phase 1 of 2</div>
+        </div>
       </div>`;
+
+      // Animate progress bar phase 1 (0% to 40% over 5s)
+      const bar = document.getElementById('progressBar');
+      const pLabel = document.getElementById('progressLabel');
+      const pText = document.getElementById('phaseText');
+      const pSub = document.getElementById('phaseSub');
+      bar.style.width = '10%';
+      await wait(800);
+      bar.style.width = '25%';
+      await wait(1200);
+      bar.style.width = '40%';
 
       const formData = new FormData();
       formData.append('file', selectedFile);
 
+      // Send to server (guardrail + classification happen here)
+      const fetchPromise = fetch('/predict', { method: 'POST', body: formData });
+
+      // Continue visual progress during server processing
+      await wait(1500);
+      bar.style.width = '50%';
+      pLabel.textContent = 'Phase 1 of 2 - Validating...';
+      await wait(1500);
+
+      // Phase 2: Pneumonia classification (DenseNet-121)
+      bar.style.width = '55%';
+      pText.textContent = 'Classifying Radiograph';
+      pSub.textContent = 'DenseNet-121 analyzing for pneumonia patterns...';
+      pLabel.textContent = 'Phase 2 of 2';
+      await wait(1000);
+      bar.style.width = '70%';
+      await wait(1200);
+      bar.style.width = '85%';
+      await wait(1000);
+      bar.style.width = '95%';
+      pLabel.textContent = 'Phase 2 of 2 - Finalizing...';
+      await wait(800);
+
+      // Wait for server response
+      const res = await fetchPromise;
+      bar.style.width = '100%';
+      pText.textContent = 'Complete';
+      pSub.textContent = 'Preparing diagnostic report...';
+      await wait(600);
+
       try {
-        const res = await fetch('/predict', { method: 'POST', body: formData });
         const data = await res.json();
 
         // Server-side guardrail rejection (MobileNetV2)
