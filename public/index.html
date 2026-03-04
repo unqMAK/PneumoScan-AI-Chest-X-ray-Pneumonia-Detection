@@ -1,0 +1,1390 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PneumoScan AI — Chest X-ray Pneumonia Detection</title>
+  <meta name="description"
+    content="AI-powered pneumonia detection from chest X-ray images using DenseNet-121. Clinical-grade deep learning inference.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet">
+  <style>
+    /* ── Reset & Variables ─────────────────────────────────── */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --navy: #0a1628;
+      --navy-mid: #1a2744;
+      --navy-light: #243352;
+      --blue: #1e90ff;
+      --blue-dark: #1565c0;
+      --blue-glow: rgba(30, 144, 255, 0.15);
+      --blue-glow-strong: rgba(30, 144, 255, 0.35);
+      --bg: #f4f7fb;
+      --white: #ffffff;
+      --surface: rgba(255, 255, 255, 0.72);
+      --surface-solid: #ffffff;
+      --border: rgba(10, 22, 40, 0.08);
+      --border-blue: rgba(30, 144, 255, 0.25);
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #94a3b8;
+      --green: #059669;
+      --green-light: #d1fae5;
+      --green-glow: rgba(5, 150, 105, 0.2);
+      --red: #dc2626;
+      --red-light: #fee2e2;
+      --red-glow: rgba(220, 38, 38, 0.2);
+      --amber: #d97706;
+      --amber-light: #fef3c7;
+      --amber-border: rgba(217, 119, 6, 0.25);
+      --radius: 16px;
+      --radius-sm: 10px;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.06);
+      --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.08), 0 12px 40px rgba(0, 0, 0, 0.06);
+      --font-ui: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    }
+
+    body {
+      font-family: var(--font-ui);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Navbar ─────────────────────────────────────────────── */
+    .navbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 32px;
+      height: 64px;
+      background: var(--white);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+    }
+
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-logo-icon {
+      width: 34px;
+      height: 34px;
+      background: var(--navy);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nav-logo-icon svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .nav-brand {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--navy);
+      letter-spacing: -0.3px;
+    }
+
+    .nav-brand span {
+      color: var(--blue);
+    }
+
+    .nav-model-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 5px 14px;
+      border-radius: 20px;
+      background: var(--blue-glow);
+      color: var(--blue-dark);
+      border: 1px solid var(--border-blue);
+      letter-spacing: 0.3px;
+    }
+
+    .nav-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      padding: 5px 12px;
+      border-radius: 20px;
+      background: var(--green-light);
+      border: 1px solid rgba(5, 150, 105, 0.2);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: pulse-dot 2s ease infinite;
+    }
+
+    @keyframes pulse-dot {
+
+      0%,
+      100% {
+        box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.5);
+      }
+
+      50% {
+        box-shadow: 0 0 0 5px rgba(5, 150, 105, 0);
+      }
+    }
+
+    .nav-status.offline {
+      background: var(--red-light);
+      border-color: rgba(220, 38, 38, 0.2);
+    }
+
+    .nav-status.offline .status-dot {
+      background: var(--red);
+      animation: none;
+    }
+
+    /* ── Hero Banner ───────────────────────────────────────── */
+    .hero {
+      position: relative;
+      height: 200px;
+      background: var(--navy);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background: url('img/hero-xray.jpg') center/cover;
+      opacity: 0.15;
+    }
+
+    .hero-gradient {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(10, 22, 40, 0.92) 0%, rgba(26, 39, 68, 0.85) 50%, rgba(30, 144, 255, 0.1) 100%);
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+    }
+
+    .hero h1 {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--white);
+      letter-spacing: -0.5px;
+      margin-bottom: 8px;
+    }
+
+    .hero h1 span {
+      color: var(--blue);
+    }
+
+    .hero p {
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.6);
+      font-weight: 400;
+      letter-spacing: 0.3px;
+    }
+
+    /* ── Workspace Layout ──────────────────────────────────── */
+    .workspace {
+      max-width: 1200px;
+      margin: -40px auto 0;
+      padding: 0 24px 48px;
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 2fr 3fr;
+      gap: 24px;
+    }
+
+    /* ── Glass Card ────────────────────────────────────────── */
+    .glass-card {
+      background: var(--surface);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      transition: box-shadow 0.3s ease;
+    }
+
+    .glass-card:hover {
+      box-shadow: var(--shadow-lg);
+    }
+
+    .card-header {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card-header-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--blue-glow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card-header-icon svg {
+      width: 16px;
+      height: 16px;
+      color: var(--blue);
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--text-secondary);
+    }
+
+    .card-body {
+      padding: 24px;
+    }
+
+    /* ── Drop Zone ─────────────────────────────────────────── */
+    .drop-zone {
+      border: 2px dashed rgba(30, 144, 255, 0.3);
+      border-radius: var(--radius-sm);
+      min-height: 240px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, rgba(244, 247, 251, 1) 0%, rgba(230, 240, 255, 0.5) 100%);
+    }
+
+    .drop-zone::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: url('img/lung-scan.jpg') center/cover;
+      opacity: 0.06;
+      pointer-events: none;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.drag-active {
+      border-color: var(--blue);
+      background: rgba(30, 144, 255, 0.04);
+      box-shadow: inset 0 0 20px var(--blue-glow);
+    }
+
+    .drop-zone.has-preview {
+      padding: 0;
+      border-style: solid;
+      border-color: var(--blue);
+      background: #000;
+    }
+
+    .drop-zone.has-preview::before {
+      display: none;
+    }
+
+    .dz-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      background: var(--blue-glow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+
+    .dz-icon svg {
+      width: 24px;
+      height: 24px;
+      color: var(--blue);
+    }
+
+    .dz-text {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .dz-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .preview-img {
+      width: 100%;
+      height: 260px;
+      object-fit: contain;
+      filter: grayscale(100%) contrast(1.3) brightness(1.1);
+      display: block;
+    }
+
+    /* Scan Line */
+    .scan-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent 0%, var(--blue) 30%, rgba(30, 144, 255, 0.8) 50%, var(--blue) 70%, transparent 100%);
+      box-shadow: 0 0 12px var(--blue), 0 0 30px rgba(30, 144, 255, 0.3);
+      animation: scanMove 2.5s ease-in-out infinite;
+      display: none;
+    }
+
+    @keyframes scanMove {
+      0% {
+        top: 0;
+      }
+
+      50% {
+        top: calc(100% - 2px);
+      }
+
+      100% {
+        top: 0;
+      }
+    }
+
+    .file-input {
+      display: none;
+    }
+
+    /* ── Analyze Button ────────────────────────────────────── */
+    .btn-analyze {
+      width: 100%;
+      margin-top: 16px;
+      padding: 13px 24px;
+      background: var(--navy);
+      color: var(--white);
+      border: none;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .btn-analyze:hover:not(:disabled) {
+      background: var(--blue-dark);
+      box-shadow: 0 4px 16px rgba(30, 144, 255, 0.3);
+      transform: translateY(-1px);
+    }
+
+    .btn-analyze:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .btn-analyze.reset-mode {
+      background: transparent;
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .btn-analyze.reset-mode:hover {
+      border-color: var(--navy);
+      color: var(--navy);
+      background: transparent;
+      box-shadow: none;
+      transform: none;
+    }
+
+    /* ── Result Panel ──────────────────────────────────────── */
+    .result-panel {
+      min-height: 320px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .result-waiting {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+
+    /* Radar Loader */
+    .radar-loader {
+      text-align: center;
+    }
+
+    .radar-ring {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      position: relative;
+      margin: 0 auto 20px;
+    }
+
+    .radar-ring::before {
+      content: '';
+      position: absolute;
+      inset: 4px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      border-top-color: var(--blue);
+      animation: radarSpin 1s linear infinite;
+    }
+
+    .radar-ring::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 8px;
+      height: 8px;
+      margin: -4px 0 0 -4px;
+      background: var(--blue);
+      border-radius: 50%;
+      box-shadow: 0 0 12px var(--blue);
+      animation: radarPulse 1.5s ease infinite;
+    }
+
+    @keyframes radarSpin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @keyframes radarPulse {
+
+      0%,
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+
+      50% {
+        transform: scale(1.6);
+        opacity: 0.4;
+      }
+    }
+
+    .radar-text {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .radar-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    /* Result Output */
+    .result-output {
+      width: 100%;
+      animation: resultFadeIn 0.6s ease;
+    }
+
+    @keyframes resultFadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .diagnosis-badge {
+      text-align: center;
+      padding: 28px 20px;
+      border-radius: var(--radius-sm);
+      margin-bottom: 24px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .diagnosis-badge.normal {
+      background: var(--green-light);
+      border: 1px solid rgba(5, 150, 105, 0.25);
+      box-shadow: 0 0 30px var(--green-glow), inset 0 0 30px rgba(5, 150, 105, 0.05);
+    }
+
+    .diagnosis-badge.pneumonia {
+      background: var(--red-light);
+      border: 1px solid rgba(220, 38, 38, 0.25);
+      box-shadow: 0 0 30px var(--red-glow), inset 0 0 30px rgba(220, 38, 38, 0.05);
+    }
+
+    .diagnosis-icon {
+      margin-bottom: 10px;
+    }
+
+    .diagnosis-icon svg {
+      width: 48px;
+      height: 48px;
+    }
+
+    .diagnosis-label {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+    }
+
+    .diagnosis-label.normal {
+      color: var(--green);
+    }
+
+    .diagnosis-label.pneumonia {
+      color: var(--red);
+    }
+
+    .diagnosis-sublabel {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+      font-weight: 400;
+    }
+
+    /* Confidence Meter */
+    .confidence-meter {
+      margin-bottom: 24px;
+    }
+
+    .meter-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .meter-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-secondary);
+    }
+
+    .meter-value {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .meter-value.normal {
+      color: var(--green);
+    }
+
+    .meter-value.pneumonia {
+      color: var(--red);
+    }
+
+    .meter-track {
+      width: 100%;
+      height: 10px;
+      background: var(--bg);
+      border-radius: 5px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .meter-fill {
+      height: 100%;
+      border-radius: 5px;
+      transition: width 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+      width: 0;
+    }
+
+    .meter-fill.normal {
+      background: linear-gradient(90deg, #34d399, var(--green));
+    }
+
+    .meter-fill.pneumonia {
+      background: linear-gradient(90deg, #f87171, var(--red));
+    }
+
+    /* Probability Bars */
+    .prob-section {
+      margin-bottom: 20px;
+    }
+
+    .prob-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .prob-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      width: 90px;
+      flex-shrink: 0;
+    }
+
+    .prob-bar-track {
+      flex: 1;
+      height: 8px;
+      background: var(--bg);
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .prob-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
+      width: 0;
+    }
+
+    .prob-bar-fill.normal-bar {
+      background: var(--green);
+    }
+
+    .prob-bar-fill.pneumonia-bar {
+      background: var(--red);
+    }
+
+    .prob-val {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      width: 48px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    /* Metadata */
+    .result-meta {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .meta-item {
+      font-size: 11px;
+    }
+
+    .meta-key {
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      font-weight: 500;
+      margin-bottom: 2px;
+    }
+
+    .meta-val {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    /* ── Error Box ─────────────────────────────────────────── */
+    .error-box {
+      background: var(--red-light);
+      border: 1px solid rgba(220, 38, 38, 0.2);
+      border-radius: var(--radius-sm);
+      padding: 20px;
+      text-align: center;
+      width: 100%;
+    }
+
+    .error-box h3 {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--red);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+    }
+
+    .error-box p {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: pre-line;
+      line-height: 1.5;
+    }
+
+    /* Rejection Box (guardrail) */
+    .rejection-box {
+      width: 100%;
+      animation: resultFadeIn 0.6s ease;
+    }
+
+    .rejection-badge {
+      text-align: center;
+      padding: 24px 20px;
+      border-radius: var(--radius-sm);
+      background: var(--amber-light);
+      border: 1px solid var(--amber-border);
+      box-shadow: 0 0 20px rgba(217, 119, 6, 0.1);
+      margin-bottom: 20px;
+    }
+
+    .rejection-badge svg {
+      margin-bottom: 8px;
+    }
+
+    .rejection-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--amber);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+
+    .rejection-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .rejection-meta {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Image Guidance */
+    .image-guidance {
+      margin-top: 14px;
+      padding: 12px 14px;
+      background: rgba(30, 144, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .guidance-title {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+
+    .guidance-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .guidance-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .guidance-item.accept {
+      color: var(--green);
+    }
+
+    .guidance-item.reject {
+      color: var(--red);
+    }
+
+    .guidance-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .guidance-dot.green {
+      background: var(--green);
+    }
+
+    .guidance-dot.red {
+      background: var(--red);
+    }
+
+    /* ── Feature Cards ─────────────────────────────────────── */
+    .features-section {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px 32px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .feature-card {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      text-align: center;
+      transition: all 0.3s ease;
+    }
+
+    .feature-card:hover {
+      box-shadow: var(--shadow-lg);
+      transform: translateY(-2px);
+    }
+
+    .feature-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: var(--blue-glow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 14px;
+    }
+
+    .feature-icon svg {
+      width: 22px;
+      height: 22px;
+      color: var(--blue);
+    }
+
+    .feature-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 6px;
+    }
+
+    .feature-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* ── Disclaimer ────────────────────────────────────────── */
+    .disclaimer {
+      max-width: 1200px;
+      margin: 0 auto 32px;
+      padding: 0 24px;
+    }
+
+    .disclaimer-inner {
+      background: rgba(30, 144, 255, 0.04);
+      border: 1px solid var(--border-blue);
+      border-radius: var(--radius-sm);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .disclaimer-icon {
+      flex-shrink: 0;
+    }
+
+    .disclaimer-icon svg {
+      width: 18px;
+      height: 18px;
+      color: var(--blue);
+    }
+
+    .disclaimer-text {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* ── Footer ────────────────────────────────────────────── */
+    .app-footer {
+      text-align: center;
+      padding: 20px 24px 28px;
+      font-size: 11px;
+      color: var(--text-muted);
+      border-top: 1px solid var(--border);
+    }
+
+    /* ── Responsive ────────────────────────────────────────── */
+    @media (max-width: 900px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        margin-top: -24px;
+      }
+
+      .features-section {
+        grid-template-columns: 1fr;
+      }
+
+      .hero {
+        height: 140px;
+      }
+
+      .hero h1 {
+        font-size: 22px;
+      }
+
+      .navbar {
+        padding: 0 16px;
+      }
+
+      .nav-model-badge {
+        display: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="nav-logo">
+      <div class="nav-logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <path d="M12 22c4-4 8-7.5 8-12a8 8 0 1 0-16 0c0 4.5 4 8 8 12z" />
+          <circle cx="12" cy="10" r="3" />
+        </svg>
+      </div>
+      <div class="nav-brand">Pneumo<span>Scan</span> AI</div>
+    </div>
+    <div class="nav-model-badge">DenseNet-121 v3</div>
+    <div class="nav-status" id="apiStatus">
+      <div class="status-dot"></div>
+      <span id="apiStatusText">Online</span>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-bg"></div>
+    <div class="hero-gradient"></div>
+    <div class="hero-content">
+      <h1>Chest X-ray <span>Pneumonia</span> Detection</h1>
+      <p>Deep learning powered clinical decision support system</p>
+    </div>
+  </section>
+
+  <!-- Workspace -->
+  <main class="workspace">
+
+    <!-- Left Panel: Upload -->
+    <div class="glass-card">
+      <div class="card-header">
+        <div class="card-header-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+        </div>
+        <div class="card-title">Image Upload</div>
+      </div>
+      <div class="card-body">
+        <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+          <div id="uploadPrompt">
+            <div class="dz-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+            </div>
+            <div class="dz-text">Drop chest X-ray here</div>
+            <div class="dz-sub">or click to browse — PNG, JPG, JPEG</div>
+          </div>
+          <img id="previewImg" class="preview-img" style="display:none" alt="X-ray preview">
+          <div id="scanLine" class="scan-line"></div>
+          <input type="file" id="fileInput" class="file-input" accept="image/*" onchange="handleFile(this.files[0])">
+        </div>
+        <button id="analyzeBtn" class="btn-analyze" onclick="analyze()" disabled>
+          Run Analysis
+        </button>
+        <div class="image-guidance">
+          <div class="guidance-title">Accepted Input</div>
+          <div class="guidance-grid">
+            <div class="guidance-item accept">
+              <div class="guidance-dot green"></div>Chest PA / AP X-ray
+            </div>
+            <div class="guidance-item accept">
+              <div class="guidance-dot green"></div>Grayscale radiograph
+            </div>
+            <div class="guidance-item reject">
+              <div class="guidance-dot red"></div>Colored photographs
+            </div>
+            <div class="guidance-item reject">
+              <div class="guidance-dot red"></div>CT / MRI scans
+            </div>
+            <div class="guidance-item reject">
+              <div class="guidance-dot red"></div>Non-medical images
+            </div>
+            <div class="guidance-item reject">
+              <div class="guidance-dot red"></div>Non-lung X-rays
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Panel: Results -->
+    <div class="glass-card">
+      <div class="card-header">
+        <div class="card-header-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+          </svg>
+        </div>
+        <div class="card-title">Diagnostic Report</div>
+      </div>
+      <div class="card-body">
+        <div class="result-panel" id="resultPanel">
+          <div class="result-waiting">Awaiting image input</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Feature Cards -->
+  <section class="features-section">
+    <div class="feature-card">
+      <div class="feature-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z" />
+          <path d="M2 17l10 5 10-5" />
+          <path d="M2 12l10 5 10-5" />
+        </svg>
+      </div>
+      <div class="feature-title">DenseNet-121 Architecture</div>
+      <div class="feature-desc">121-layer densely connected CNN with 8M parameters. Feature reuse through dense
+        connectivity enables superior pattern recognition in radiographic images.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </svg>
+      </div>
+      <div class="feature-title">Real-time Inference</div>
+      <div class="feature-desc">Optimized for CPU execution with no GPU dependency. Instant classification with softmax
+        probability output for clinical confidence assessment.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+      </div>
+      <div class="feature-title">Clinical Threshold Tuning</div>
+      <div class="feature-desc">Decision boundary calibrated at 0.80 via ROC analysis on 624 test images, achieving
+        balanced sensitivity (99.0%) and specificity for clinical use.</div>
+    </div>
+  </section>
+
+  <!-- Disclaimer -->
+  <div class="disclaimer">
+    <div class="disclaimer-inner">
+      <div class="disclaimer-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="16" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12.01" y2="8" />
+        </svg>
+      </div>
+      <div class="disclaimer-text">
+        <strong>Medical Disclaimer:</strong> This system is intended for clinical decision support only and does not
+        constitute a medical diagnosis. All results must be reviewed and confirmed by a qualified radiologist or
+        healthcare professional before any clinical action is taken.
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="app-footer">
+    PneumoScan AI v1.0 — DenseNet-121 trained on Kermany Chest X-ray Dataset — For Research and Clinical Assistance Only
+  </footer>
+
+  <script>
+    /* ── State ───────────────────────────────────────────────── */
+    let selectedFile = null;
+    const dropZone = document.getElementById('dropZone');
+    const panel = document.getElementById('resultPanel');
+    const btn = document.getElementById('analyzeBtn');
+
+    /* ── Health Check ────────────────────────────────────────── */
+    async function checkHealth() {
+      const el = document.getElementById('apiStatus');
+      const txt = document.getElementById('apiStatusText');
+      try {
+        const r = await fetch('/health');
+        if (r.ok) { el.className = 'nav-status'; txt.textContent = 'Online'; }
+        else throw 0;
+      } catch { el.className = 'nav-status offline'; txt.textContent = 'Offline'; }
+    }
+    checkHealth();
+    setInterval(checkHealth, 30000);
+
+    /* ── Drag & Drop ─────────────────────────────────────────── */
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-active'); });
+    dropZone.addEventListener('dragleave', e => { e.preventDefault(); dropZone.classList.remove('drag-active'); });
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-active');
+      if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+    });
+
+    /* ── X-ray Guardrail Validation ──────────────────────────── */
+    function validateXrayImage(imageElement) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = 100; canvas.height = 100;
+      ctx.drawImage(imageElement, 0, 0, 100, 100);
+      const data = ctx.getImageData(0, 0, 100, 100).data;
+
+      let totalSaturation = 0, totalBrightness = 0;
+      let brightPixels = 0, darkPixels = 0, midPixels = 0, pixels = 0;
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        const s = max !== 0 ? (max - min) / max : 0;
+        totalSaturation += s;
+        const brightness = (r + g + b) / 3;
+        totalBrightness += brightness;
+        if (brightness > 200) brightPixels++;
+        else if (brightness < 50) darkPixels++;
+        else midPixels++;
+        pixels++;
+      }
+
+      const avgSaturation = totalSaturation / pixels;
+      const brightRatio = brightPixels / pixels;
+      const darkRatio = darkPixels / pixels;
+      const midRatio = midPixels / pixels;
+
+      const isLowSaturation = avgSaturation < 0.08;
+      const hasGoodBrightness = midRatio > 0.3 || (brightRatio > 0.1 && darkRatio < 0.7);
+      const notTooUniform = !(darkRatio > 0.8 || brightRatio > 0.8);
+
+      return {
+        valid: isLowSaturation && hasGoodBrightness && notTooUniform,
+        reason: !isLowSaturation ? 'Image contains color — not a grayscale radiograph.'
+          : !hasGoodBrightness ? 'Image appears too dark or uniform — not a valid X-ray.'
+            : !notTooUniform ? 'Image lacks typical radiographic contrast distribution.'
+              : 'Valid'
+      };
+    }
+
+    /* ── File Handling ───────────────────────────────────────── */
+    function handleFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showError('INVALID FILE TYPE', 'Please upload a chest X-ray image in PNG or JPEG format.');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          const v = validateXrayImage(img);
+          if (!v.valid) {
+            showError('NON-RADIOGRAPHIC IMAGE DETECTED', v.reason + '\n\nThis system only accepts valid posterior-anterior (PA) or anterior-posterior (AP) chest radiographs.');
+            return;
+          }
+          selectedFile = file;
+          document.getElementById('previewImg').src = e.target.result;
+          document.getElementById('previewImg').style.display = 'block';
+          document.getElementById('uploadPrompt').style.display = 'none';
+          dropZone.classList.add('has-preview');
+          btn.disabled = false;
+          panel.innerHTML = '<div class="result-waiting">Ready for analysis</div>';
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function showError(title, msg) {
+      panel.innerHTML = `<div class="error-box"><h3>${title}</h3><p>${msg}</p></div>`;
+      resetUpload();
+    }
+
+    function resetUpload() {
+      selectedFile = null;
+      document.getElementById('previewImg').style.display = 'none';
+      document.getElementById('uploadPrompt').style.display = '';
+      dropZone.classList.remove('has-preview');
+      btn.disabled = true;
+      btn.textContent = 'Run Analysis';
+      btn.className = 'btn-analyze';
+      btn.onclick = analyze;
+      document.getElementById('fileInput').value = '';
+    }
+
+    /* ── Analysis ────────────────────────────────────────────── */
+    async function analyze() {
+      if (!selectedFile) return;
+      btn.disabled = true;
+      btn.textContent = 'Analyzing...';
+      document.getElementById('scanLine').style.display = 'block';
+
+      panel.innerHTML = `
+      <div class="radar-loader">
+        <div class="radar-ring"></div>
+        <div class="radar-text">Processing Radiograph</div>
+        <div class="radar-sub">Running DenseNet-121 inference</div>
+      </div>`;
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      try {
+        const res = await fetch('/predict', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        // Server-side guardrail rejection (MobileNetV2)
+        if (data.rejected) {
+          const shieldIcon = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+          panel.innerHTML = `
+            <div class="rejection-box">
+              <div class="rejection-badge">
+                ${shieldIcon}
+                <div class="rejection-title">Image Rejected</div>
+                <div class="rejection-desc">${data.reason}<br><br>The MobileNetV2 guardrail model determined this image is not a valid chest lung radiograph. Please upload a posterior-anterior (PA) or anterior-posterior (AP) chest X-ray.</div>
+              </div>
+              <div class="rejection-meta">
+                <div class="meta-item"><div class="meta-key">Lung Probability</div><div class="meta-val">${(data.prob_lung * 100).toFixed(1)}%</div></div>
+                <div class="meta-item"><div class="meta-key">Confidence</div><div class="meta-val">${(data.confidence * 100).toFixed(1)}%</div></div>
+              </div>
+            </div>`;
+          btn.textContent = 'New Scan';
+          btn.disabled = false;
+          btn.className = 'btn-analyze reset-mode';
+          btn.onclick = () => { resetUpload(); panel.innerHTML = '<div class="result-waiting">Awaiting image input</div>'; };
+          document.getElementById('scanLine').style.display = 'none';
+          return;
+        }
+
+        if (!res.ok) throw new Error('Server returned an error response.');
+
+        const isNormal = data.prediction === 'NORMAL';
+        const cls = isNormal ? 'normal' : 'pneumonia';
+
+        const normalIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2"><circle cx="12" cy="12" r="10"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4"/></svg>';
+        const alertIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>';
+
+        panel.innerHTML = `
+        <div class="result-output">
+          <div class="diagnosis-badge ${cls}">
+            <div class="diagnosis-icon">${isNormal ? normalIcon : alertIcon}</div>
+            <div class="diagnosis-label ${cls}">${data.prediction}</div>
+            <div class="diagnosis-sublabel">${isNormal ? 'No pneumonia patterns identified in this radiograph.' : 'Opacification patterns consistent with pneumonia detected.'}</div>
+          </div>
+
+          <div class="confidence-meter">
+            <div class="meter-header">
+              <div class="meter-label">Confidence Index</div>
+              <div class="meter-value ${cls}" id="confValue">0.0%</div>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill ${cls}" id="confFill"></div>
+            </div>
+          </div>
+
+          <div class="prob-section">
+            <div class="prob-row">
+              <div class="prob-label">Normal</div>
+              <div class="prob-bar-track"><div class="prob-bar-fill normal-bar" id="probNormalBar"></div></div>
+              <div class="prob-val" id="probNormalVal">0.0%</div>
+            </div>
+            <div class="prob-row">
+              <div class="prob-label">Pneumonia</div>
+              <div class="prob-bar-track"><div class="prob-bar-fill pneumonia-bar" id="probPneumoniaBar"></div></div>
+              <div class="prob-val" id="probPneumoniaVal">0.0%</div>
+            </div>
+          </div>
+
+          <div class="result-meta">
+            <div class="meta-item"><div class="meta-key">File</div><div class="meta-val">${data.filename || 'image.jpg'}</div></div>
+            <div class="meta-item"><div class="meta-key">Threshold</div><div class="meta-val">${data.threshold}</div></div>
+          </div>
+        </div>`;
+
+        // Animate values after render
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            document.getElementById('confFill').style.width = (data.confidence * 100) + '%';
+            document.getElementById('confValue').textContent = (data.confidence * 100).toFixed(1) + '%';
+            document.getElementById('probNormalBar').style.width = (data.prob_normal * 100) + '%';
+            document.getElementById('probNormalVal').textContent = (data.prob_normal * 100).toFixed(1) + '%';
+            document.getElementById('probPneumoniaBar').style.width = (data.prob_pneumonia * 100) + '%';
+            document.getElementById('probPneumoniaVal').textContent = (data.prob_pneumonia * 100).toFixed(1) + '%';
+          }, 100);
+        });
+
+        btn.textContent = 'New Scan';
+        btn.disabled = false;
+        btn.className = 'btn-analyze reset-mode';
+        btn.onclick = () => { resetUpload(); panel.innerHTML = '<div class="result-waiting">Awaiting image input</div>'; };
+      } catch (err) {
+        showError('ANALYSIS FAILED', err.message || 'Could not connect to the inference server.');
+        btn.disabled = false;
+        btn.textContent = 'Retry Analysis';
+      } finally {
+        document.getElementById('scanLine').style.display = 'none';
+      }
+    }
+  </script>
+</body>
+
+</html>
